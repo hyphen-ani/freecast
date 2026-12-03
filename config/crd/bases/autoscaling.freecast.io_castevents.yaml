@@ -8,16 +8,35 @@ metadata:
 spec:
   group: autoscaling.freecast.io
   names:
+    categories:
+    - freecast
     kind: CastEvent
     listKind: CastEventList
     plural: castevents
+    shortNames:
+    - castev
     singular: castevent
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - additionalPrinterColumns:
+    - jsonPath: .spec.type
+      name: Type
+      type: string
+    - jsonPath: .spec.target.name
+      name: Target
+      type: string
+    - jsonPath: .status.result
+      name: Result
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: CastEvent is the Schema for the castevents API
+        description: |-
+          CastEvent is an immutable record of one FreeCast decision or action.
+          FreeCast creates these; people read them to audit and to roll back.
         properties:
           apiVersion:
             description: |-
@@ -37,85 +56,183 @@ spec:
           metadata:
             type: object
           spec:
-            description: spec defines the desired state of CastEvent
+            description: Spec is set once at creation and never changes.
             properties:
-              foo:
-                description: foo is an example field of CastEvent. Edit castevent_types.go
-                  to remove/update
-                type: string
-            type: object
-          status:
-            description: status defines the observed state of CastEvent
-            properties:
-              conditions:
+              after:
+                description: After is the proposed or applied state.
+                properties:
+                  containers:
+                    description: Containers and their resources.
+                    items:
+                      description: ContainerResources is one container's resources
+                        at a point in time.
+                      properties:
+                        limits:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Limits of the container.
+                          type: object
+                        name:
+                          description: Name of the container.
+                          type: string
+                        requests:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Requests of the container.
+                          type: object
+                      required:
+                      - name
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  replicas:
+                    description: Replicas of the workload, when relevant.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                type: object
+              before:
+                description: Before is the workload state before the change (or now,
+                  for a recommendation).
+                properties:
+                  containers:
+                    description: Containers and their resources.
+                    items:
+                      description: ContainerResources is one container's resources
+                        at a point in time.
+                      properties:
+                        limits:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Limits of the container.
+                          type: object
+                        name:
+                          description: Name of the container.
+                          type: string
+                        requests:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Requests of the container.
+                          type: object
+                      required:
+                      - name
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  replicas:
+                    description: Replicas of the workload, when relevant.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                type: object
+              inputs:
+                additionalProperties:
+                  type: string
                 description: |-
-                  conditions represent the current state of the CastEvent resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
-
-                  The status of each condition is one of True, False, or Unknown.
-                items:
-                  description: Condition contains details for one aspect of the current
-                    state of this API Resource.
-                  properties:
-                    lastTransitionTime:
-                      description: |-
-                        lastTransitionTime is the last time the condition transitioned from one status to another.
-                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
-                      format: date-time
-                      type: string
-                    message:
-                      description: |-
-                        message is a human readable message indicating details about the transition.
-                        This may be an empty string.
-                      maxLength: 32768
-                      type: string
-                    observedGeneration:
-                      description: |-
-                        observedGeneration represents the .metadata.generation that the condition was set based upon.
-                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
-                        with respect to the current state of the instance.
-                      format: int64
-                      minimum: 0
-                      type: integer
-                    reason:
-                      description: |-
-                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
-                        Producers of specific condition types may define expected values and meanings for this field,
-                        and whether the values are considered a guaranteed API.
-                        The value should be a CamelCase string.
-                        This field may not be empty.
-                      maxLength: 1024
-                      minLength: 1
-                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
-                      type: string
-                    status:
-                      description: status of the condition, one of True, False, Unknown.
-                      enum:
-                      - "True"
-                      - "False"
-                      - Unknown
-                      type: string
-                    type:
-                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
-                      maxLength: 316
-                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
-                      type: string
-                  required:
-                  - lastTransitionTime
-                  - message
-                  - reason
-                  - status
-                  - type
-                  type: object
-                type: array
-                x-kubernetes-list-map-keys:
-                - type
-                x-kubernetes-list-type: map
+                  Inputs are the metric values the decision was based on,
+                  for example "cpu.p95": "312m".
+                type: object
+              policyRef:
+                description: PolicyRef is the name of the CastPolicy that produced
+                  this event.
+                minLength: 1
+                type: string
+              reason:
+                description: Reason explains the decision in plain words, for fcast
+                  explain.
+                maxLength: 1024
+                type: string
+              rollbackOf:
+                description: RollbackOf names the CastEvent this one reverses.
+                type: string
+              target:
+                description: Target is the workload the event is about.
+                properties:
+                  apiVersion:
+                    default: apps/v1
+                    description: APIVersion of the target. Only apps/v1 is supported
+                      today.
+                    enum:
+                    - apps/v1
+                    type: string
+                  kind:
+                    description: Kind of the target.
+                    enum:
+                    - Deployment
+                    - StatefulSet
+                    - DaemonSet
+                    type: string
+                  name:
+                    description: Name of the target, in the same namespace as the
+                      policy.
+                    minLength: 1
+                    type: string
+                required:
+                - kind
+                - name
+                type: object
+              type:
+                description: Type of decision or action.
+                enum:
+                - Recommendation
+                - Resize
+                - Scale
+                - Drain
+                - Rollback
+                type: string
+            required:
+            - policyRef
+            - reason
+            - target
+            - type
+            type: object
+            x-kubernetes-validations:
+            - message: CastEvent spec is immutable
+              rule: self == oldSelf
+          status:
+            description: CastEventStatus tracks the outcome; it is the only part that
+              changes.
+            properties:
+              completedTime:
+                description: CompletedTime is when the event reached a final result.
+                format: date-time
+                type: string
+              message:
+                description: Message adds detail to Result, for example why an action
+                  was skipped.
+                type: string
+              result:
+                description: Result of the event.
+                enum:
+                - Recorded
+                - Pending
+                - Applied
+                - Verifying
+                - Verified
+                - RolledBack
+                - Skipped
+                - Failed
+                type: string
             type: object
         required:
         - spec

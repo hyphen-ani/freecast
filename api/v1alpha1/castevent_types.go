@@ -17,80 +17,157 @@ limitations under the License.
 package v1alpha1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
+// EventType is the kind of decision or action a CastEvent records.
+// v0.1 only creates Recommendation; the others arrive with v0.2+.
+// +kubebuilder:validation:Enum=Recommendation;Resize;Scale;Drain;Rollback
+type EventType string
 
-// CastEventSpec defines the desired state of CastEvent
-type CastEventSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
+const (
+	EventRecommendation EventType = "Recommendation"
+	EventResize         EventType = "Resize"
+	EventScale          EventType = "Scale"
+	EventDrain          EventType = "Drain"
+	EventRollback       EventType = "Rollback"
+)
 
-	// foo is an example field of CastEvent. Edit castevent_types.go to remove/update
+// EventResult is the outcome of the recorded decision or action.
+// +kubebuilder:validation:Enum=Recorded;Pending;Applied;Verifying;Verified;RolledBack;Skipped;Failed
+type EventResult string
+
+const (
+	// ResultRecorded: a recommendation was stored; nothing was changed.
+	ResultRecorded EventResult = "Recorded"
+	// ResultPending: an action is queued but not applied yet.
+	ResultPending EventResult = "Pending"
+	// ResultApplied: the change was written to the cluster.
+	ResultApplied EventResult = "Applied"
+	// ResultVerifying: the SLO Guard is watching the change.
+	ResultVerifying EventResult = "Verifying"
+	// ResultVerified: the change passed verification.
+	ResultVerified EventResult = "Verified"
+	// ResultRolledBack: the change was reverted.
+	ResultRolledBack EventResult = "RolledBack"
+	// ResultSkipped: a safety rule stopped the action.
+	ResultSkipped EventResult = "Skipped"
+	// ResultFailed: the action could not be applied.
+	ResultFailed EventResult = "Failed"
+)
+
+// ContainerResources is one container's resources at a point in time.
+type ContainerResources struct {
+	// Name of the container.
+	Name string `json:"name"`
+
+	// Requests of the container.
 	// +optional
-	Foo *string `json:"foo,omitempty"`
+	Requests corev1.ResourceList `json:"requests,omitempty"`
+
+	// Limits of the container.
+	// +optional
+	Limits corev1.ResourceList `json:"limits,omitempty"`
 }
 
-// CastEventStatus defines the observed state of CastEvent.
-type CastEventStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
+// WorkloadSnapshot captures the parts of a workload FreeCast may change.
+type WorkloadSnapshot struct {
+	// Replicas of the workload, when relevant.
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	Replicas *int32 `json:"replicas,omitempty"`
 
-	// For Kubernetes API conventions, see:
-	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
-
-	// conditions represent the current state of the CastEvent resource.
-	// Each condition has a unique type and reflects the status of a specific aspect of the resource.
-	//
-	// Standard condition types include:
-	// - "Available": the resource is fully functional
-	// - "Progressing": the resource is being created or updated
-	// - "Degraded": the resource failed to reach or maintain its desired state
-	//
-	// The status of each condition is one of True, False, or Unknown.
+	// Containers and their resources.
 	// +listType=map
-	// +listMapKey=type
+	// +listMapKey=name
 	// +optional
-	Conditions []metav1.Condition `json:"conditions,omitempty"`
+	Containers []ContainerResources `json:"containers,omitempty"`
 }
 
+// CastEventSpec is the immutable record of one decision.
+type CastEventSpec struct {
+	// Type of decision or action.
+	Type EventType `json:"type"`
+
+	// PolicyRef is the name of the CastPolicy that produced this event.
+	// +kubebuilder:validation:MinLength=1
+	PolicyRef string `json:"policyRef"`
+
+	// Target is the workload the event is about.
+	Target TargetRef `json:"target"`
+
+	// Reason explains the decision in plain words, for fcast explain.
+	// +kubebuilder:validation:MaxLength=1024
+	Reason string `json:"reason"`
+
+	// Before is the workload state before the change (or now, for a recommendation).
+	// +optional
+	Before *WorkloadSnapshot `json:"before,omitempty"`
+
+	// After is the proposed or applied state.
+	// +optional
+	After *WorkloadSnapshot `json:"after,omitempty"`
+
+	// Inputs are the metric values the decision was based on,
+	// for example "cpu.p95": "312m".
+	// +optional
+	Inputs map[string]string `json:"inputs,omitempty"`
+
+	// RollbackOf names the CastEvent this one reverses.
+	// +optional
+	RollbackOf string `json:"rollbackOf,omitempty"`
+}
+
+// CastEventStatus tracks the outcome; it is the only part that changes.
+type CastEventStatus struct {
+	// Result of the event.
+	// +optional
+	Result EventResult `json:"result,omitempty"`
+
+	// Message adds detail to Result, for example why an action was skipped.
+	// +optional
+	Message string `json:"message,omitempty"`
+
+	// CompletedTime is when the event reached a final result.
+	// +optional
+	CompletedTime *metav1.Time `json:"completedTime,omitempty"`
+}
+
+// CastEvent is an immutable record of one FreeCast decision or action.
+// FreeCast creates these; people read them to audit and to roll back.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-
-// CastEvent is the Schema for the castevents API
+// +kubebuilder:resource:shortName=castev,categories=freecast
+// +kubebuilder:printcolumn:name="Type",type=string,JSONPath=`.spec.type`
+// +kubebuilder:printcolumn:name="Target",type=string,JSONPath=`.spec.target.name`
+// +kubebuilder:printcolumn:name="Result",type=string,JSONPath=`.status.result`
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 type CastEvent struct {
-	metav1.TypeMeta `json:",inline"`
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	// metadata is a standard object metadata
-	// +optional
-	metav1.ObjectMeta `json:"metadata,omitzero"`
-
-	// spec defines the desired state of CastEvent
-	// +required
+	// Spec is set once at creation and never changes.
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="CastEvent spec is immutable"
 	Spec CastEventSpec `json:"spec"`
 
-	// status defines the observed state of CastEvent
 	// +optional
-	Status CastEventStatus `json:"status,omitzero"`
+	Status CastEventStatus `json:"status,omitempty"`
 }
 
+// CastEventList contains a list of CastEvent.
 // +kubebuilder:object:root=true
-
-// CastEventList contains a list of CastEvent
 type CastEventList struct {
 	metav1.TypeMeta `json:",inline"`
-	metav1.ListMeta `json:"metadata,omitzero"`
+	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []CastEvent `json:"items"`
 }
 
 func init() {
 	SchemeBuilder.Register(func(s *runtime.Scheme) error {
-		s.AddKnownTypes(SchemeGroupVersion, &CastEvent{}, &CastEventList{})
+		s.AddKnownTypes(GroupVersion, &CastEvent{}, &CastEventList{})
+		metav1.AddToGroupVersion(s, GroupVersion)
 		return nil
 	})
 }

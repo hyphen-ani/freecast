@@ -1,9 +1,31 @@
 apiVersion: autoscaling.freecast.io/v1alpha1
 kind: CastEvent
 metadata:
+  name: castevent-sample
+  namespace: default
   labels:
     app.kubernetes.io/name: freecast
     app.kubernetes.io/managed-by: kustomize
-  name: castevent-sample
 spec:
-  # TODO(user): Add fields here
+  type: Recommendation
+  policyRef: castpolicy-sample
+  target:
+    kind: Deployment
+    name: demo
+  reason: "CPU p95 312m plus 15% headroom; memory max 610Mi plus 20% headroom"
+  before:
+    containers:
+      - name: app
+        requests:
+          cpu: "1"
+          memory: 2Gi
+  after:
+    containers:
+      - name: app
+        requests:
+          cpu: 359m
+          memory: 732Mi
+  inputs:
+    cpu.p95: 312m
+    memory.max: 610Mi
+    samples: "4032"
