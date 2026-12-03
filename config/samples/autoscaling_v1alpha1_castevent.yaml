@@ -1,0 +1,9 @@
+apiVersion: autoscaling.freecast.io/v1alpha1
+kind: CastEvent
+metadata:
+  labels:
+    app.kubernetes.io/name: freecast
+    app.kubernetes.io/managed-by: kustomize
+  name: castevent-sample
+spec:
+  # TODO(user): Add fields here
