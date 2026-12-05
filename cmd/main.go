@@ -46,8 +46,9 @@ import (
 )
 
 var (
-	scheme   = runtime.NewScheme()
-	setupLog = ctrl.Log.WithName("setup")
+	scheme          = runtime.NewScheme()
+	setupLog        = ctrl.Log.WithName("setup")
+	readyConfidence int
 )
 
 func init() {
@@ -87,6 +88,8 @@ func main() {
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
+	flag.IntVar(&readyConfidence, "ready-confidence", 50,
+		"Confidence (0-100) a policy needs before it is Ready and records CastEvents")
 
 	// FreeCast settings.
 	var (
@@ -117,6 +120,10 @@ func main() {
 
 	if promAddress == "" {
 		setupLog.Error(nil, "--prometheus-address is required")
+		os.Exit(1)
+	}
+	if readyConfidence < 0 || readyConfidence > 100 {
+		setupLog.Error(nil, "--ready-confidence must be between 0 and 100")
 		os.Exit(1)
 	}
 	usageSource, err := fcmetrics.NewPrometheus(fcmetrics.PrometheusConfig{
@@ -228,11 +235,12 @@ func main() {
 	}
 
 	if err := (&controller.CastPolicyReconciler{
-		Client:   mgr.GetClient(),
-		Scheme:   mgr.GetScheme(),
-		Metrics:  usageSource,
-		Interval: recommendInterval,
-		Step:     metricsStep,
+		Client:          mgr.GetClient(),
+		Scheme:          mgr.GetScheme(),
+		Metrics:         usageSource,
+		Interval:        recommendInterval,
+		Step:            metricsStep,
+		ReadyConfidence: int32(readyConfidence),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "castpolicy")
 		os.Exit(1)

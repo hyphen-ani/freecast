@@ -115,6 +115,22 @@ lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
 lint-config: golangci-lint ## Verify golangci-lint linter configuration
 	"$(GOLANGCI_LINT)" config verify
 
+##@ Dev environment
+
+DEV_CLUSTER ?= $(NAME)-dev
+
+.PHONY: dev-up
+dev-up: ## Create the kind dev cluster with Prometheus, Grafana and demo workloads
+	DEV_CLUSTER=$(DEV_CLUSTER) hack/dev/up.sh
+
+.PHONY: dev-run
+dev-run: install ## Run the controller locally against the dev cluster
+	DEV_CLUSTER=$(DEV_CLUSTER) hack/dev/run.sh
+
+.PHONY: dev-down
+dev-down: ## Delete the kind dev cluster
+	kind delete cluster --name $(DEV_CLUSTER)
+
 ##@ Build
 
 .PHONY: build

@@ -1,0 +1,22 @@
+# kube-prometheus-stack values for the local dev cluster only.
+alertmanager:
+  enabled: false
+grafana:
+  enabled: true
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 30s
+    retention: 15d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+# kind does not expose these components, so scraping them only makes noise.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false

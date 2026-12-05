@@ -1,0 +1,8 @@
+# Local dev cluster: one control plane, two workers.
+# Two workers give node consolidation (v0.4) something to work with.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

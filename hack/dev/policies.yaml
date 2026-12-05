@@ -1,0 +1,21 @@
+apiVersion: autoscaling.freecast.io/v1alpha1
+kind: CastPolicy
+metadata:
+  name: web
+  namespace: demo
+spec:
+  targetRef:
+    kind: Deployment
+    name: web
+  mode: Recommend
+---
+apiVersion: autoscaling.freecast.io/v1alpha1
+kind: CastPolicy
+metadata:
+  name: jvm-api
+  namespace: demo
+spec:
+  targetRef:
+    kind: Deployment
+    name: jvm-api
+  mode: Recommend

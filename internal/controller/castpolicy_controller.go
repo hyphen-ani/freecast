@@ -45,7 +45,7 @@ import (
 
 const (
 	// readyConfidence is the confidence a policy needs to become Ready.
-	readyConfidence = 50
+	//readyConfidence = 50
 	// changeThreshold is how far a target must move to record a new CastEvent.
 	changeThreshold = 0.10
 	// defaultHistoryWindow is used when a policy leaves historyWindow unset.
@@ -64,7 +64,8 @@ type CastPolicyReconciler struct {
 	// Interval is how often each policy is recomputed.
 	Interval time.Duration
 	// Step is the resolution of usage history queries.
-	Step time.Duration
+	Step            time.Duration
+	ReadyConfidence int32
 	// Now returns the current time. Nil means time.Now; tests override it.
 	Now func() time.Time
 }
@@ -182,10 +183,10 @@ func (r *CastPolicyReconciler) reconcilePolicy(ctx context.Context, p *autoscali
 	p.Status.LastRecommendationTime = &stamp
 
 	// 4. Phase and audit trail.
-	if res.Confidence < readyConfidence {
+	if res.Confidence < r.ReadyConfidence {
 		p.Status.Phase = autoscalingv1alpha1.PhaseCollecting
 		setCondition(p, autoscalingv1alpha1.ConditionReady, metav1.ConditionFalse, "LowConfidence",
-			fmt.Sprintf("confidence %d, needs %d", res.Confidence, readyConfidence))
+			fmt.Sprintf("confidence %d, needs %d", res.Confidence, r.ReadyConfidence))
 		return ctrl.Result{RequeueAfter: r.Interval}, nil
 	}
 	p.Status.Phase = autoscalingv1alpha1.PhaseReady
