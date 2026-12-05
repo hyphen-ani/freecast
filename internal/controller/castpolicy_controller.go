@@ -41,11 +41,10 @@ import (
 	"github.com/hyphen-ani/freecast/internal/brand"
 	"github.com/hyphen-ani/freecast/internal/metrics"
 	"github.com/hyphen-ani/freecast/internal/recommend"
+	"github.com/hyphen-ani/freecast/internal/telemetry"
 )
 
 const (
-	// readyConfidence is the confidence a policy needs to become Ready.
-	//readyConfidence = 50
 	// changeThreshold is how far a target must move to record a new CastEvent.
 	changeThreshold = 0.10
 	// defaultHistoryWindow is used when a policy leaves historyWindow unset.
@@ -64,7 +63,8 @@ type CastPolicyReconciler struct {
 	// Interval is how often each policy is recomputed.
 	Interval time.Duration
 	// Step is the resolution of usage history queries.
-	Step            time.Duration
+	Step time.Duration
+	// ReadyConfidence is the confidence (0-100) a policy needs to become Ready.
 	ReadyConfidence int32
 	// Now returns the current time. Nil means time.Now; tests override it.
 	Now func() time.Time
@@ -81,12 +81,16 @@ type CastPolicyReconciler struct {
 func (r *CastPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	var policy autoscalingv1alpha1.CastPolicy
 	if err := r.Get(ctx, req.NamespacedName, &policy); err != nil {
+		if apierrors.IsNotFound(err) {
+			telemetry.Forget(req.Namespace, req.Name) // policy deleted: drop its series
+		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	before := policy.DeepCopy()
 
 	result, err := r.reconcilePolicy(ctx, &policy)
 	policy.Status.ObservedGeneration = policy.Generation
+	telemetry.Observe(&policy)
 
 	// Save status even when reconcilePolicy failed, so users can see why.
 	if !equality.Semantic.DeepEqual(before.Status, policy.Status) {
@@ -115,7 +119,7 @@ func (r *CastPolicyReconciler) reconcilePolicy(ctx context.Context, p *autoscali
 
 	// 1. Target workload.
 	ref := p.Spec.TargetRef
-	containers, err := r.targetContainers(ctx, p)
+	containers, replicas, err := r.targetSpec(ctx, p)
 	if apierrors.IsNotFound(err) {
 		markFailed(p, autoscalingv1alpha1.ConditionTargetFound, "TargetNotFound",
 			fmt.Sprintf("%s %q not found in namespace %q", ref.Kind, ref.Name, p.Namespace))
@@ -124,6 +128,7 @@ func (r *CastPolicyReconciler) reconcilePolicy(ctx context.Context, p *autoscali
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	p.Status.TargetReplicas = &replicas
 	setCondition(p, autoscalingv1alpha1.ConditionTargetFound, metav1.ConditionTrue, "Found",
 		fmt.Sprintf("%s %q has %d containers", ref.Kind, ref.Name, len(containers)))
 
@@ -145,10 +150,10 @@ func (r *CastPolicyReconciler) reconcilePolicy(ctx context.Context, p *autoscali
 		End:        now,
 		Step:       r.Step,
 	}
-	cpu, err := r.Metrics.CPU(ctx, q)
+	cpu, err := r.queryUsage(ctx, "cpu", q, r.Metrics.CPU)
 	var mem metrics.Usage
 	if err == nil {
-		mem, err = r.Metrics.Memory(ctx, q)
+		mem, err = r.queryUsage(ctx, "memory", q, r.Metrics.Memory)
 	}
 	if err != nil {
 		log.Info("metrics query failed", "error", err.Error())
@@ -201,37 +206,48 @@ func (r *CastPolicyReconciler) reconcilePolicy(ctx context.Context, p *autoscali
 	return ctrl.Result{RequeueAfter: r.Interval}, nil
 }
 
-// targetContainers returns the pod template containers of the target.
-func (r *CastPolicyReconciler) targetContainers(ctx context.Context, p *autoscalingv1alpha1.CastPolicy) ([]corev1.Container, error) {
+// targetSpec returns the target's pod template containers and desired replicas.
+func (r *CastPolicyReconciler) targetSpec(ctx context.Context, p *autoscalingv1alpha1.CastPolicy) ([]corev1.Container, int32, error) {
 	key := types.NamespacedName{Namespace: p.Namespace, Name: p.Spec.TargetRef.Name}
 	switch p.Spec.TargetRef.Kind {
 	case "Deployment":
 		var o appsv1.Deployment
 		if err := r.Get(ctx, key, &o); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return o.Spec.Template.Spec.Containers, nil
+		return o.Spec.Template.Spec.Containers, replicasOrOne(o.Spec.Replicas), nil
 	case "StatefulSet":
 		var o appsv1.StatefulSet
 		if err := r.Get(ctx, key, &o); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return o.Spec.Template.Spec.Containers, nil
+		return o.Spec.Template.Spec.Containers, replicasOrOne(o.Spec.Replicas), nil
 	case "DaemonSet":
 		var o appsv1.DaemonSet
 		if err := r.Get(ctx, key, &o); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return o.Spec.Template.Spec.Containers, nil
+		return o.Spec.Template.Spec.Containers, o.Status.DesiredNumberScheduled, nil
 	default:
-		return nil, fmt.Errorf("unsupported target kind %q", p.Spec.TargetRef.Kind)
+		return nil, 0, fmt.Errorf("unsupported target kind %q", p.Spec.TargetRef.Kind)
 	}
+}
+
+// queryUsage runs one metrics query and records how long it took.
+func (r *CastPolicyReconciler) queryUsage(
+	ctx context.Context, name string, q metrics.Query,
+	fn func(context.Context, metrics.Query) (metrics.Usage, error),
+) (metrics.Usage, error) {
+	start := time.Now()
+	u, err := fn(ctx, q)
+	telemetry.ObserveQuery(name, time.Since(start), err)
+	return u, err
 }
 
 // recordEvent stores a Recommendation CastEvent owned by the policy.
 func (r *CastPolicyReconciler) recordEvent(ctx context.Context, p *autoscalingv1alpha1.CastPolicy, res recommend.Result, now time.Time) error {
-	before := &autoscalingv1alpha1.WorkloadSnapshot{}
-	after := &autoscalingv1alpha1.WorkloadSnapshot{}
+	before := &autoscalingv1alpha1.WorkloadSnapshot{Replicas: p.Status.TargetReplicas}
+	after := &autoscalingv1alpha1.WorkloadSnapshot{Replicas: p.Status.TargetReplicas}
 	for _, c := range res.Containers {
 		before.Containers = append(before.Containers, autoscalingv1alpha1.ContainerResources{Name: c.Name, Requests: c.Current})
 		after.Containers = append(after.Containers, autoscalingv1alpha1.ContainerResources{Name: c.Name, Requests: c.Target})
@@ -258,6 +274,8 @@ func (r *CastPolicyReconciler) recordEvent(ctx context.Context, p *autoscalingv1
 		}
 		return err
 	}
+	telemetry.EventRecorded(p.Namespace, ev.Spec.Type)
+
 	done := metav1.NewTime(now)
 	ev.Status = autoscalingv1alpha1.CastEventStatus{Result: autoscalingv1alpha1.ResultRecorded, CompletedTime: &done}
 	return r.Status().Update(ctx, ev)
@@ -268,6 +286,13 @@ func (r *CastPolicyReconciler) now() time.Time {
 		return r.Now()
 	}
 	return time.Now()
+}
+
+func replicasOrOne(n *int32) int32 {
+	if n == nil {
+		return 1
+	}
+	return *n
 }
 
 func setCondition(p *autoscalingv1alpha1.CastPolicy, condType string, status metav1.ConditionStatus, reason, msg string) {

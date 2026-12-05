@@ -17,6 +17,10 @@ helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
   --namespace monitoring --create-namespace \
   --values hack/dev/prometheus-values.yaml \
   --wait --timeout 10m
+echo "Loading Grafana dashboards..."
+kubectl -n monitoring create configmap "${NAME:?}-dashboards" --from-file=dashboards/ \
+  --dry-run=client -o yaml | kubectl apply --server-side -f -
+kubectl -n monitoring label configmap "${NAME}-dashboards" grafana_dashboard=1 --overwrite
 
 echo "Deploying demo workloads..."
 kubectl apply -f hack/dev/demo.yaml

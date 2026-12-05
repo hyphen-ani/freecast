@@ -16,6 +16,8 @@ sleep 2
 # Dev settings: dense samples, fast loop, Ready as soon as data exists.
 go run ./cmd/main.go \
   --prometheus-address=http://localhost:9090 \
+  --metrics-bind-address=:8080 \
+  --metrics-secure=false \
   --recommend-interval="${RECOMMEND_INTERVAL:-30s}" \
   --metrics-step="${METRICS_STEP:-30s}" \
   --ready-confidence="${READY_CONFIDENCE:-0}"

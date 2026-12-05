@@ -352,6 +352,12 @@ spec:
                     - name
                     x-kubernetes-list-type: map
                 type: object
+              targetReplicas:
+                description: |-
+                  TargetReplicas is the target's desired replica count when the
+                  recommendation was made. Used to total savings across pods.
+                format: int32
+                type: integer
             type: object
         required:
         - spec

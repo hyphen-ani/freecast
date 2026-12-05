@@ -11,6 +11,11 @@ prometheus:
       requests:
         cpu: 100m
         memory: 512Mi
+    additionalScrapeConfigs:
+      - job_name: freecast-dev
+        scrape_interval: 15s
+        static_configs:
+          - targets: [ "host.docker.internal:8080" ]
 # kind does not expose these components, so scraping them only makes noise.
 kubeEtcd:
   enabled: false

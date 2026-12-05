@@ -208,6 +208,11 @@ type CastPolicyStatus struct {
 	// +listMapKey=type
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+
+	// TargetReplicas is the target's desired replica count when the
+	// recommendation was made. Used to total savings across pods.
+	// +optional
+	TargetReplicas *int32 `json:"targetReplicas,omitempty"`
 }
 
 // CastPolicy tells FreeCast how to size and scale one workload.
