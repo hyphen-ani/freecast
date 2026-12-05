@@ -1,0 +1,105 @@
+# Keep the controller rules in step with the +kubebuilder:rbac markers in
+# internal/controller (they generate config/rbac/role.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "freecast.fullname" . }}-controller
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castpolicies/status]
+    verbs: [get, update, patch]
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castpolicies/finalizers]
+    verbs: [update]
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castevents]
+    verbs: [get, list, watch, create]
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castevents/status]
+    verbs: [get, update, patch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "freecast.fullname" . }}-controller
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "freecast.fullname" . }}-controller
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "freecast.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# Leader election, in the release namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "freecast.fullname" . }}-leader-election
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "freecast.fullname" . }}-leader-election
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "freecast.fullname" . }}-leader-election
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "freecast.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# Lets namespace editors manage policies and viewers read them, through
+# the built-in edit and view roles.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "freecast.fullname" . }}-editor
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    rbac.authorization.k8s.io/aggregate-to-edit: "true"
+rules:
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castevents]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "freecast.fullname" . }}-viewer
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+rules:
+  - apiGroups: [autoscaling.freecast.io]
+    resources: [castpolicies, castevents]
+    verbs: [get, list, watch]

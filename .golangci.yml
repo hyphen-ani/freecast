@@ -25,6 +25,11 @@ linters:
     - unused
     - logcheck
   settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
     custom:
       logcheck:
         type: "module"
@@ -52,6 +57,10 @@ linters:
           - dupl
           - lll
         path: internal/*
+      - path: _test\.go
+        linters: [ goconst, unparam, prealloc, dupl ]
+      - path: hack/
+        linters: [ goconst ]
     paths:
       - third_party$
       - builtin$

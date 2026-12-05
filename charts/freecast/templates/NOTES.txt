@@ -1,0 +1,23 @@
+{{ .Chart.Name }} {{ .Values.image.tag | default .Chart.AppVersion }} is running in namespace {{ .Release.Namespace }}.
+It reads usage from {{ .Values.prometheus.address }} and only recommends: nothing in your cluster is changed.
+
+Point it at a workload:
+
+  kubectl apply -f - <<YAML
+  apiVersion: autoscaling.freecast.io/v1alpha1
+  kind: CastPolicy
+  metadata:
+    name: my-app
+    namespace: my-namespace
+  spec:
+    targetRef:
+      kind: Deployment
+      name: my-app
+  YAML
+
+Then watch it:
+
+  kubectl get castpol -A
+  fcast status -A
+
+Recommendations need about a day and a half of history to reach Ready.

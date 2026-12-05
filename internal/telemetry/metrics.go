@@ -11,10 +11,15 @@ import (
 	"github.com/hyphen-ani/freecast/internal/brand"
 )
 
+const (
+	labelNamespace = "namespace"
+	labelPolicy    = "policy"
+)
+
 var (
-	containerLabels = []string{"namespace", "policy", "target_kind", "target", "container"}
+	containerLabels = []string{labelNamespace, labelPolicy, "target_kind", "target", "container"}
 	boundLabels     = append(append([]string{}, containerLabels...), "bound")
-	policyLabels    = []string{"namespace", "policy"}
+	policyLabels    = []string{labelNamespace, labelPolicy}
 
 	recommendationCPU = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: brand.MetricsNamespace,
@@ -44,13 +49,13 @@ var (
 		Namespace: brand.MetricsNamespace,
 		Name:      "recommendation_confidence",
 		Help:      "Confidence in the recommendation, 0 to 100.",
-	}, []string{"namespace", "policy", "container"})
+	}, []string{labelNamespace, labelPolicy, "container"})
 
 	phase = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: brand.MetricsNamespace,
 		Name:      "policy_phase",
 		Help:      "1 for the policy's current phase, 0 for the others.",
-	}, []string{"namespace", "policy", "phase"})
+	}, []string{labelNamespace, labelPolicy, "phase"})
 
 	savingsCPU = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: brand.MetricsNamespace,
@@ -68,7 +73,7 @@ var (
 		Namespace: brand.MetricsNamespace,
 		Name:      "cast_events_total",
 		Help:      "CastEvents created, by type.",
-	}, []string{"namespace", "type"})
+	}, []string{labelNamespace, "type"})
 
 	queryDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: brand.MetricsNamespace,
@@ -146,7 +151,7 @@ func Observe(p *autoscalingv1alpha1.CastPolicy) {
 
 // Forget deletes every per-policy series, for example when a policy is deleted.
 func Forget(namespace, policy string) {
-	l := prometheus.Labels{"namespace": namespace, "policy": policy}
+	l := prometheus.Labels{labelNamespace: namespace, labelPolicy: policy}
 	for _, g := range perPolicy {
 		g.DeletePartialMatch(l)
 	}

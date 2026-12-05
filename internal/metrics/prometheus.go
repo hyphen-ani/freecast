@@ -71,10 +71,7 @@ func (p *Prometheus) CPU(ctx context.Context, q Query) (Usage, error) {
 	if err := q.validate(); err != nil {
 		return nil, err
 	}
-	window := q.Step
-	if window < time.Minute {
-		window = time.Minute
-	}
+	window := max(max(q.Step, time.Minute), time.Minute)
 	expr := fmt.Sprintf(`sum by (pod, container) (rate(container_cpu_usage_seconds_total{%s}[%s]))`,
 		selector(q), model.Duration(window))
 	return p.rangeQuery(ctx, expr, q)

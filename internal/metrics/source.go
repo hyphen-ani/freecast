@@ -28,11 +28,9 @@ type Source interface {
 	Ping(ctx context.Context) error
 }
 
-/**
-PodPattern returns a regex for the pod names a controller of the given
-kind creates for a workload. It works for pods that no longer exist,
-which a label selector cannot do.
-**/
+// PodPattern returns a regex for the pod names a controller of the given
+// kind creates for a workload. It works for pods that no longer exist,
+// which a label selector cannot do.
 
 func PodPattern(kind, name string) (string, error) {
 	n := regexp.QuoteMeta(name)

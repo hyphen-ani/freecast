@@ -1,0 +1,243 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.22.0
+  name: castevents.autoscaling.freecast.io
+spec:
+  group: autoscaling.freecast.io
+  names:
+    categories:
+    - freecast
+    kind: CastEvent
+    listKind: CastEventList
+    plural: castevents
+    shortNames:
+    - castev
+    singular: castevent
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.type
+      name: Type
+      type: string
+    - jsonPath: .spec.target.name
+      name: Target
+      type: string
+    - jsonPath: .status.result
+      name: Result
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          CastEvent is an immutable record of one FreeCast decision or action.
+          FreeCast creates these; people read them to audit and to roll back.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: Spec is set once at creation and never changes.
+            properties:
+              after:
+                description: After is the proposed or applied state.
+                properties:
+                  containers:
+                    description: Containers and their resources.
+                    items:
+                      description: ContainerResources is one container's resources
+                        at a point in time.
+                      properties:
+                        limits:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Limits of the container.
+                          type: object
+                        name:
+                          description: Name of the container.
+                          type: string
+                        requests:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Requests of the container.
+                          type: object
+                      required:
+                      - name
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  replicas:
+                    description: Replicas of the workload, when relevant.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                type: object
+              before:
+                description: Before is the workload state before the change (or now,
+                  for a recommendation).
+                properties:
+                  containers:
+                    description: Containers and their resources.
+                    items:
+                      description: ContainerResources is one container's resources
+                        at a point in time.
+                      properties:
+                        limits:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Limits of the container.
+                          type: object
+                        name:
+                          description: Name of the container.
+                          type: string
+                        requests:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Requests of the container.
+                          type: object
+                      required:
+                      - name
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                  replicas:
+                    description: Replicas of the workload, when relevant.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                type: object
+              inputs:
+                additionalProperties:
+                  type: string
+                description: |-
+                  Inputs are the metric values the decision was based on,
+                  for example "cpu.p95": "312m".
+                type: object
+              policyRef:
+                description: PolicyRef is the name of the CastPolicy that produced
+                  this event.
+                minLength: 1
+                type: string
+              reason:
+                description: Reason explains the decision in plain words, for fcast
+                  explain.
+                maxLength: 1024
+                type: string
+              rollbackOf:
+                description: RollbackOf names the CastEvent this one reverses.
+                type: string
+              target:
+                description: Target is the workload the event is about.
+                properties:
+                  apiVersion:
+                    default: apps/v1
+                    description: APIVersion of the target. Only apps/v1 is supported
+                      today.
+                    enum:
+                    - apps/v1
+                    type: string
+                  kind:
+                    description: Kind of the target.
+                    enum:
+                    - Deployment
+                    - StatefulSet
+                    - DaemonSet
+                    type: string
+                  name:
+                    description: Name of the target, in the same namespace as the
+                      policy.
+                    minLength: 1
+                    type: string
+                required:
+                - kind
+                - name
+                type: object
+              type:
+                description: Type of decision or action.
+                enum:
+                - Recommendation
+                - Resize
+                - Scale
+                - Drain
+                - Rollback
+                type: string
+            required:
+            - policyRef
+            - reason
+            - target
+            - type
+            type: object
+            x-kubernetes-validations:
+            - message: CastEvent spec is immutable
+              rule: self == oldSelf
+          status:
+            description: CastEventStatus tracks the outcome; it is the only part that
+              changes.
+            properties:
+              completedTime:
+                description: CompletedTime is when the event reached a final result.
+                format: date-time
+                type: string
+              message:
+                description: Message adds detail to Result, for example why an action
+                  was skipped.
+                type: string
+              result:
+                description: Result of the event.
+                enum:
+                - Recorded
+                - Pending
+                - Applied
+                - Verifying
+                - Verified
+                - RolledBack
+                - Skipped
+                - Failed
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

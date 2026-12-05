@@ -1,9 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -108,11 +109,8 @@ func (s *session) policies(ctx context.Context) ([]autoscalingv1alpha1.CastPolic
 		return nil, friendly(err)
 	}
 	items := list.Items
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].Namespace != items[j].Namespace {
-			return items[i].Namespace < items[j].Namespace
-		}
-		return items[i].Name < items[j].Name
+	slices.SortFunc(items, func(a, b autoscalingv1alpha1.CastPolicy) int {
+		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
 	})
 	return items, nil
 }

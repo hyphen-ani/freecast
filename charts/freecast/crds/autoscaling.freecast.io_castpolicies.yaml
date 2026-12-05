@@ -1,0 +1,368 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.22.0
+  name: castpolicies.autoscaling.freecast.io
+spec:
+  group: autoscaling.freecast.io
+  names:
+    categories:
+    - freecast
+    kind: CastPolicy
+    listKind: CastPolicyList
+    plural: castpolicies
+    shortNames:
+    - castpol
+    singular: castpolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.targetRef.kind
+      name: Kind
+      type: string
+    - jsonPath: .spec.targetRef.name
+      name: Target
+      type: string
+    - jsonPath: .spec.mode
+      name: Mode
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: CastPolicy tells FreeCast how to size and scale one workload.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: CastPolicySpec is the desired behaviour for one workload.
+            properties:
+              mode:
+                default: Recommend
+                description: Mode controls what FreeCast may do.
+                enum:
+                - "Off"
+                - Recommend
+                type: string
+              rightsizing:
+                default: {}
+                description: |-
+                  Rightsizing configures CPU and memory recommendations.
+                  The empty default makes the API server fill in nested defaults.
+                properties:
+                  containers:
+                    description: Containers to size. Empty means every container,
+                      sidecars included.
+                    items:
+                      type: string
+                    type: array
+                    x-kubernetes-list-type: set
+                  cpu:
+                    description: CPU sizing rules.
+                    properties:
+                      headroomPercent:
+                        description: HeadroomPercent is added on top of the chosen
+                          percentile.
+                        format: int32
+                        maximum: 200
+                        minimum: 0
+                        type: integer
+                      max:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        description: Max is the highest request FreeCast will ever
+                          recommend.
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                      min:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        description: Min is the lowest request FreeCast will ever
+                          recommend.
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                      percentile:
+                        description: Percentile of observed usage to size from.
+                        enum:
+                        - p50
+                        - p90
+                        - p95
+                        - p99
+                        - max
+                        type: string
+                    type: object
+                  halfLife:
+                    default: 24h
+                    description: HalfLife is how quickly older samples lose weight.
+                    type: string
+                  historyWindow:
+                    default: 336h
+                    description: HistoryWindow is how far back usage is considered.
+                    type: string
+                  memory:
+                    description: Memory sizing rules.
+                    properties:
+                      headroomPercent:
+                        description: HeadroomPercent is added on top of the chosen
+                          percentile.
+                        format: int32
+                        maximum: 200
+                        minimum: 0
+                        type: integer
+                      max:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        description: Max is the highest request FreeCast will ever
+                          recommend.
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                      min:
+                        anyOf:
+                        - type: integer
+                        - type: string
+                        description: Min is the lowest request FreeCast will ever
+                          recommend.
+                        pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                        x-kubernetes-int-or-string: true
+                      percentile:
+                        description: Percentile of observed usage to size from.
+                        enum:
+                        - p50
+                        - p90
+                        - p95
+                        - p99
+                        - max
+                        type: string
+                    type: object
+                  runtime:
+                    default: auto
+                    description: Runtime memory model. auto detects it from the container's
+                      image and env.
+                    enum:
+                    - auto
+                    - jvm
+                    - go
+                    - none
+                    type: string
+                type: object
+              targetRef:
+                description: |-
+                  TargetRef points at the managed workload. It cannot be changed;
+                  create a new policy to manage a different workload.
+                properties:
+                  apiVersion:
+                    default: apps/v1
+                    description: APIVersion of the target. Only apps/v1 is supported
+                      today.
+                    enum:
+                    - apps/v1
+                    type: string
+                  kind:
+                    description: Kind of the target.
+                    enum:
+                    - Deployment
+                    - StatefulSet
+                    - DaemonSet
+                    type: string
+                  name:
+                    description: Name of the target, in the same namespace as the
+                      policy.
+                    minLength: 1
+                    type: string
+                required:
+                - kind
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: targetRef is immutable
+                  rule: self == oldSelf
+            required:
+            - targetRef
+            type: object
+          status:
+            description: CastPolicyStatus is what FreeCast last observed and recommended.
+            properties:
+              conditions:
+                description: 'Conditions: Ready, TargetFound, MetricsAvailable.'
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              lastRecommendationTime:
+                description: LastRecommendationTime is when Recommendation was last
+                  computed.
+                format: date-time
+                type: string
+              observedGeneration:
+                description: ObservedGeneration is the spec generation the status
+                  reflects.
+                format: int64
+                type: integer
+              phase:
+                description: Phase summarises the policy's state.
+                enum:
+                - Pending
+                - Collecting
+                - Ready
+                - Failed
+                type: string
+              recommendation:
+                description: Recommendation is the latest advice; empty until enough
+                  data exists.
+                properties:
+                  containers:
+                    items:
+                      description: ContainerRecommendation is the advice for one container.
+                      properties:
+                        confidence:
+                          description: Confidence in Target from 0 to 100, based on
+                            sample count and variance.
+                          format: int32
+                          maximum: 100
+                          minimum: 0
+                          type: integer
+                        current:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Current requests when the recommendation was
+                            made.
+                          type: object
+                        lowerBound:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: 'LowerBound: below this the container is likely
+                            to be starved.'
+                          type: object
+                        name:
+                          description: Name of the container.
+                          type: string
+                        target:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: Target is the recommended requests.
+                          type: object
+                        upperBound:
+                          additionalProperties:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          description: 'UpperBound: above this resources are likely
+                            wasted.'
+                          type: object
+                      required:
+                      - confidence
+                      - name
+                      - target
+                      type: object
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                type: object
+              targetReplicas:
+                description: |-
+                  TargetReplicas is the target's desired replica count when the
+                  recommendation was made. Used to total savings across pods.
+                format: int32
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

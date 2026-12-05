@@ -39,7 +39,7 @@ type jvmFlags struct {
 	maxRAMPercent float64
 }
 
-/** Helpers **/
+// Helpers
 
 func parseJVMFlags(tokens []string) jvmFlags {
 	var f jvmFlags
@@ -75,7 +75,7 @@ func jvmTokens(c corev1.Container) []string {
 	return append(tokens, fields(env["_JAVA_OPTIONS"])...)
 }
 func commandTokens(c corev1.Container) []string {
-	var tokens []string
+	tokens := make([]string, 0, len(c.Command)+len(c.Args))
 	for _, s := range append(append([]string{}, c.Command...), c.Args...) {
 		tokens = append(tokens, fields(s)...)
 	}
@@ -127,8 +127,8 @@ func parseGoSize(s string) (int64, error) {
 
 	mult := int64(1)
 	for _, u := range units {
-		if strings.HasSuffix(s, u.suffix) {
-			s, mult = strings.TrimSuffix(s, u.suffix), u.mult
+		if rest, ok := strings.CutSuffix(s, u.suffix); ok {
+			s, mult = rest, u.mult
 			break
 		}
 	}

@@ -1,7 +1,8 @@
 package cli
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -126,8 +127,8 @@ func summarize(policies []autoscalingv1alpha1.CastPolicy, minConfidence int32) s
 		s.MemRequest += w.MemRequest
 		s.MemTarget += w.MemTarget
 	}
-	sort.SliceStable(s.Trusted, func(i, j int) bool {
-		return s.Trusted[i].CPUSavings() > s.Trusted[j].CPUSavings()
+	slices.SortStableFunc(s.Trusted, func(a, b workload) int {
+		return cmp.Compare(b.CPUSavings(), a.CPUSavings())
 	})
 	return s
 }

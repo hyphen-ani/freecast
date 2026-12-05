@@ -76,7 +76,7 @@ func TestDecayFavoursRecentSamples(t *testing.T) {
 
 	decayed := newCPU(t)
 	flat := newCPU(t)
-	for i := 0; i < 288; i++ {
+	for i := range 288 {
 		recent := now.Add(-time.Duration(i) * step)
 		old := now.Add(-7*24*time.Hour - time.Duration(i)*step)
 

@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "freecast.fullname" . }}
+  labels:
+    {{- include "freecast.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "freecast.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "freecast.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "freecast.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: manager
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --leader-elect
+            - --health-probe-bind-address=:8081
+            - --metrics-bind-address=:{{ .Values.metrics.port }}
+            - --metrics-secure=false
+            - --prometheus-address={{ required "prometheus.address is required: point it at a Prometheus-compatible API" .Values.prometheus.address }}
+            {{- if .Values.prometheus.bearerTokenSecret.name }}
+            - --prometheus-bearer-token-file=/var/run/secrets/prometheus/{{ .Values.prometheus.bearerTokenSecret.key }}
+            {{- end }}
+            {{- if .Values.prometheus.insecureSkipVerify }}
+            - --prometheus-insecure-skip-verify
+            {{- end }}
+            - --recommend-interval={{ .Values.controller.recommendInterval }}
+            - --metrics-step={{ .Values.controller.metricsStep }}
+            - --ready-confidence={{ .Values.controller.readyConfidence }}
+            - --zap-log-level={{ .Values.controller.logLevel }}
+            {{- range .Values.controller.extraArgs }}
+            - {{ . }}
+            {{- end }}
+          ports:
+            - name: http-metrics
+              containerPort: {{ .Values.metrics.port }}
+            - name: health
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.prometheus.bearerTokenSecret.name }}
+          volumeMounts:
+            - name: prometheus-token
+              mountPath: /var/run/secrets/prometheus
+              readOnly: true
+          {{- end }}
+      {{- if .Values.prometheus.bearerTokenSecret.name }}
+      volumes:
+        - name: prometheus-token
+          secret:
+            secretName: {{ .Values.prometheus.bearerTokenSecret.name }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

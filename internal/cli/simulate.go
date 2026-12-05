@@ -145,7 +145,7 @@ func writePatches(w io.Writer, policies []autoscalingv1alpha1.CastPolicy, s summ
 // patchCommand builds a kubectl strategic-merge patch that sets each
 // container's requests to the recommended target.
 func patchCommand(p autoscalingv1alpha1.CastPolicy) (string, error) {
-	var containers []map[string]any
+	containers := make([]map[string]any, 0, len(p.Status.Recommendation.Containers))
 	for _, c := range p.Status.Recommendation.Containers {
 		requests := map[string]string{}
 		for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {

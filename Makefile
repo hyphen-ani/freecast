@@ -190,6 +190,42 @@ build-installer: manifests generate kustomize ## Generate a consolidated YAML wi
 	cd config/manager && "$(KUSTOMIZE)" edit set image controller=${IMG}
 	"$(KUSTOMIZE)" build config/default > dist/install.yaml
 
+##@ Helm
+
+CHART_DIR := charts/$(NAME)
+
+.PHONY: helm-sync
+helm-sync: manifests ## Copy the generated CRDs and the dashboards into the Helm chart
+	mkdir -p $(CHART_DIR)/crds $(CHART_DIR)/dashboards
+	cp config/crd/bases/*.yaml $(CHART_DIR)/crds/
+	cp dashboards/*.json $(CHART_DIR)/dashboards/
+
+.PHONY: helm-lint
+helm-lint: helm-sync ## Lint the Helm chart and render it once
+	helm lint $(CHART_DIR) --set prometheus.address=http://prometheus:9090
+	helm template $(NAME) $(CHART_DIR) --set prometheus.address=http://prometheus:9090 \
+	  --set serviceMonitor.enabled=true --set grafanaDashboard.enabled=true > /dev/null
+
+.PHONY: helm-package
+helm-package: helm-sync ## Package the chart into dist/
+	mkdir -p dist
+	helm package $(CHART_DIR) --version $(patsubst v%,%,$(VERSION)) --app-version $(VERSION) -d dist
+
+.PHONY: dev-deploy
+dev-deploy: helm-sync docker-build ## Build the image and install the chart into the dev cluster
+	$(KIND) load docker-image $(IMG) --name $(DEV_CLUSTER)
+	helm upgrade --install $(NAME) $(CHART_DIR) -n $(NAME)-system --create-namespace \
+	  --set image.repository=$(firstword $(subst :, ,$(IMG))) --set image.tag=$(VERSION) \
+	  --set prometheus.address=http://monitoring-kube-prometheus-prometheus.monitoring:9090 \
+	  --set serviceMonitor.enabled=true --set serviceMonitor.labels.release=monitoring \
+	  --set controller.readyConfidence=0 --set controller.recommendInterval=30s \
+	  --set controller.metricsStep=30s --wait --timeout 3m
+
+
+
+
+
+
 ##@ Deployment
 
 ifndef ignore-not-found

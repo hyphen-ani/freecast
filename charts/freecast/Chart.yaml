@@ -1,0 +1,13 @@
+apiVersion: v2
+name: freecast
+description: Rightsizing for Kubernetes workloads, based on what they actually use.
+type: application
+version: 0.1.0
+appVersion: "v0.1.0"
+home: https://github.com/hyphen-ani/freecast
+sources:
+  - https://github.com/hyphen-ani/freecast
+keywords: [kubernetes, rightsizing, autoscaling, finops, prometheus, operator]
+maintainers:
+  - name: The FreeCast Authors
+    url: https://github.com/hyphen-ani/freecast

@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make lint
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make test
+      - run: go tool cover -func=cover.out | tail -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: cover.out
+
+  generated:
+    name: Generated files are committed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make manifests generate helm-sync
+      - name: Fail if anything changed
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status
+            git diff
+            echo "Run 'make manifests generate helm-sync' and commit the result."
+            exit 1
+          fi
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v4
+      - run: make helm-lint
+
+  smoke:
+    name: Install on kind
+    needs: [test, helm]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+      - name: Build and load the image
+        run: |
+          make docker-build IMG=local/controller:ci
+          kind load docker-image local/controller:ci --name ci
+      - name: Install the chart
+        run: |
+          make helm-sync
+          helm install ci charts/freecast -n ci --create-namespace \
+            --set image.repository=local/controller --set image.tag=ci \
+            --set prometheus.address=http://prometheus.invalid:9090 \
+            --wait --timeout 3m
+      - name: The controller reconciles a policy
+        run: |
+          kubectl apply -f config/samples/autoscaling_v1alpha1_castpolicy.yaml
+          for i in $(seq 1 30); do
+            reason=$(kubectl get castpol castpolicy-sample -n default \
+              -o jsonpath='{.status.conditions[?(@.type=="Ready")].reason}' 2>/dev/null || true)
+            echo "attempt $i: Ready reason = '$reason'"
+            [ "$reason" = "TargetNotFound" ] && exit 0
+            sleep 2
+          done
+          kubectl -n ci logs deploy/ci-freecast --tail=50
+          exit 1

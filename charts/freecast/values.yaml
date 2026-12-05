@@ -1,0 +1,76 @@
+# FreeCast Helm values.
+
+image:
+  repository: ghcr.io/hyphen-ani/freecast-controller
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# More than one replica runs standbys through leader election.
+replicaCount: 1
+
+prometheus:
+  # Required. A Prometheus-compatible API that scrapes cAdvisor metrics,
+  # for example http://prometheus-operated.monitoring.svc:9090
+  address: ""
+  # Optional: a Secret holding a bearer token for the Prometheus API.
+  bearerTokenSecret:
+    name: ""
+    key: token
+  # Development only.
+  insecureSkipVerify: false
+
+controller:
+  # How often each CastPolicy is recomputed.
+  recommendInterval: 5m
+  # Resolution of usage history queries.
+  metricsStep: 5m
+  # Confidence (0-100) a policy needs before it is Ready.
+  readyConfidence: 50
+  # debug, info or error.
+  logLevel: info
+  extraArgs: []
+
+# FreeCast's own freecast_ metrics, served over plain HTTP inside the cluster.
+metrics:
+  port: 8080
+
+# Requires the Prometheus Operator (kube-prometheus-stack includes it).
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  # kube-prometheus-stack only picks up ServiceMonitors with its release
+  # label by default, for example: release: monitoring
+  labels: {}
+
+# Loads the FreeCast dashboard through the Grafana sidecar.
+grafanaDashboard:
+  enabled: false
+  # Defaults to the release namespace. Use Grafana's namespace if its
+  # sidecar only watches that one.
+  namespace: ""
+  labels:
+    grafana_dashboard: "1"
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
