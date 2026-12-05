@@ -1,7 +1,16 @@
-# Image URL to use all building/pushing image targets
+# Product names come from brand.env, the single source of truth for naming.
+# Edit brand.env and run `make rebrand` to rename the whole project.
 include brand.env
 export NAME DISPLAY_NAME CLI_NAME DOMAIN API_GROUP GITHUB_ORG MODULE
+
+# VERSION is stamped into binaries and image tags. Empty or unset means "dev".
+ifeq ($(strip $(VERSION)),)
+VERSION := dev
+endif
+
+# Image URL to use for all building and pushing image targets.
 IMG ?= ghcr.io/$(GITHUB_ORG)/$(NAME)-controller:$(VERSION)
+
 # YEAR defines the year value used for substituting the YEAR placeholder in the boilerplate header.
 YEAR ?= $(shell date +%Y)
 
@@ -24,7 +33,7 @@ SHELL = /usr/bin/env bash -o pipefail
 .SHELLFLAGS = -ec
 
 .PHONY: all
-all: build
+all: build build-cli
 
 ##@ General
 
@@ -46,11 +55,11 @@ help: ## Display this help.
 ##@ Development
 
 .PHONY: rebrand
-rebrand:
-		go run ./hack/rebrand
-		go mod tidy
-		$(MAKE) manifests generate fmt
-		go build ./...
+rebrand: ## Apply brand.env everywhere (names, module path, API group, file paths)
+	go run ./hack/rebrand
+	go mod tidy
+	$(MAKE) manifests generate fmt
+	go build ./...
 
 .PHONY: manifests
 manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects.
@@ -78,7 +87,7 @@ test: manifests generate fmt vet setup-envtest ## Run tests.
 # - KUBECTL_KUBERC=true
 # CertManager is installed by default; skip with:
 # - CERT_MANAGER_INSTALL_SKIP=true
-KIND_CLUSTER ?= freecast-test-e2e
+KIND_CLUSTER ?= $(NAME)-test-e2e
 
 .PHONY: setup-test-e2e
 setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
@@ -129,13 +138,17 @@ dev-run: install ## Run the controller locally against the dev cluster
 
 .PHONY: dev-down
 dev-down: ## Delete the kind dev cluster
-	kind delete cluster --name $(DEV_CLUSTER)
+	$(KIND) delete cluster --name $(DEV_CLUSTER)
 
 ##@ Build
 
 .PHONY: build
 build: manifests generate fmt vet ## Build manager binary.
 	go build -o bin/manager cmd/main.go
+
+.PHONY: build-cli
+build-cli: fmt vet ## Build the command line tool into bin/
+	go build -ldflags "-X $(MODULE)/internal/cli.Version=$(VERSION)" -o bin/$(CLI_NAME) ./cmd/$(CLI_NAME)
 
 .PHONY: run
 run: manifests generate fmt vet ## Run a controller from your host.
@@ -165,10 +178,10 @@ PLATFORMS ?= linux/arm64,linux/amd64,linux/s390x,linux/ppc64le
 docker-buildx: ## Build and push docker image for the manager for cross-platform support
 	# copy existing Dockerfile and insert --platform=${BUILDPLATFORM} into Dockerfile.cross, and preserve the original Dockerfile
 	sed -e '1 s/\(^FROM\)/FROM --platform=\$$\{BUILDPLATFORM\}/; t' -e ' 1,// s//FROM --platform=\$$\{BUILDPLATFORM\}/' Dockerfile > Dockerfile.cross
-	- $(CONTAINER_TOOL) buildx create --name freecast-builder
-	$(CONTAINER_TOOL) buildx use freecast-builder
+	- $(CONTAINER_TOOL) buildx create --name $(NAME)-builder
+	$(CONTAINER_TOOL) buildx use $(NAME)-builder
 	- $(CONTAINER_TOOL) buildx build --push --platform=$(PLATFORMS) $(if $(BASE_IMAGE),--build-arg BASE_IMAGE=$(BASE_IMAGE)) --tag ${IMG} -f Dockerfile.cross .
-	- $(CONTAINER_TOOL) buildx rm freecast-builder
+	- $(CONTAINER_TOOL) buildx rm $(NAME)-builder
 	rm Dockerfile.cross
 
 .PHONY: build-installer
