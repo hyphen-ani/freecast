@@ -17,11 +17,15 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"os"
+	"time"
 
 	"github.com/hyphen-ani/freecast/internal/brand"
+	fcmetrics "github.com/hyphen-ani/freecast/internal/metrics"
+
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
@@ -83,6 +87,26 @@ func main() {
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
+
+	// FreeCast settings.
+	var (
+		promAddress       string
+		promTokenFile     string
+		promInsecure      bool
+		recommendInterval time.Duration
+		metricsStep       time.Duration
+	)
+	flag.StringVar(&promAddress, "prometheus-address", "",
+		"Address of a Prometheus-compatible API, for example http://prometheus-operated.monitoring:9090")
+	flag.StringVar(&promTokenFile, "prometheus-bearer-token-file", "",
+		"File holding a bearer token for the Prometheus API")
+	flag.BoolVar(&promInsecure, "prometheus-insecure-skip-verify", false,
+		"Skip TLS verification for the Prometheus API (development only)")
+	flag.DurationVar(&recommendInterval, "recommend-interval", 5*time.Minute,
+		"How often each CastPolicy is recomputed")
+	flag.DurationVar(&metricsStep, "metrics-step", 5*time.Minute,
+		"Resolution of usage history queries")
+
 	opts := zap.Options{
 		Development: true,
 	}
@@ -90,6 +114,26 @@ func main() {
 	flag.Parse()
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+
+	if promAddress == "" {
+		setupLog.Error(nil, "--prometheus-address is required")
+		os.Exit(1)
+	}
+	usageSource, err := fcmetrics.NewPrometheus(fcmetrics.PrometheusConfig{
+		Address:            promAddress,
+		BearerTokenFile:    promTokenFile,
+		InsecureSkipVerify: promInsecure,
+	})
+	if err != nil {
+		setupLog.Error(err, "unable to configure the Prometheus client")
+		os.Exit(1)
+	}
+	pingCtx, cancelPing := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := usageSource.Ping(pingCtx); err != nil {
+		setupLog.Error(err, "Prometheus is not reachable yet; policies will report MetricsAvailable=False until it is",
+			"address", promAddress)
+	}
+	cancelPing()
 
 	// if the enable-http2 flag is false (the default), http/2 should be disabled
 	// due to its vulnerabilities. More specifically, disabling http/2 will
@@ -184,8 +228,11 @@ func main() {
 	}
 
 	if err := (&controller.CastPolicyReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Metrics:  usageSource,
+		Interval: recommendInterval,
+		Step:     metricsStep,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "castpolicy")
 		os.Exit(1)

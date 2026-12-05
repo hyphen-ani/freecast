@@ -5,28 +5,44 @@ metadata:
   name: manager-role
 rules:
 - apiGroups:
+  - apps
+  resources:
+  - daemonsets
+  - deployments
+  - statefulsets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - autoscaling.freecast.io
+  resources:
+  - castevents
+  verbs:
+  - create
+  - get
+  - list
+  - watch
+- apiGroups:
+  - autoscaling.freecast.io
+  resources:
+  - castevents/status
+  - castpolicies/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
   - autoscaling.freecast.io
   resources:
   - castpolicies
   verbs:
-  - create
-  - delete
   - get
   - list
-  - patch
-  - update
   - watch
 - apiGroups:
   - autoscaling.freecast.io
   resources:
   - castpolicies/finalizers
   verbs:
-  - update
-- apiGroups:
-  - autoscaling.freecast.io
-  resources:
-  - castpolicies/status
-  verbs:
-  - get
-  - patch
   - update

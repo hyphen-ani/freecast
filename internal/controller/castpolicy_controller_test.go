@@ -18,7 +18,9 @@ package controller
 
 import (
 	"context"
+	"time"
 
+	"github.com/hyphen-ani/freecast/internal/metrics"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -54,6 +56,9 @@ var _ = Describe("CastPolicy Controller", func() {
 						Name:      resourceName,
 						Namespace: resourceNamespace,
 					},
+					Spec: autoscalingv1alpha1.CastPolicySpec{
+						TargetRef: autoscalingv1alpha1.TargetRef{Kind: "Deployment", Name: "does-not-exist"},
+					},
 					// TODO(user): Specify other spec details if needed.
 				}
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
@@ -72,8 +77,11 @@ var _ = Describe("CastPolicy Controller", func() {
 		It("should successfully reconcile the resource", func() {
 			By("Reconciling the created resource")
 			controllerReconciler := &CastPolicyReconciler{
-				Client: k8sClient,
-				Scheme: k8sClient.Scheme(),
+				Client:   k8sClient,
+				Scheme:   k8sClient.Scheme(),
+				Metrics:  &metrics.Fake{},
+				Interval: time.Minute,
+				Step:     5 * time.Minute,
 			}
 
 			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
