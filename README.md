@@ -10,8 +10,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+  <a href="https://github.com/hyphen-ani/freecast/releases/latest"><img src="https://img.shields.io/github/v/release/hyphen-ani/freecast?sort=semver" alt="Latest release"></a>
+  <a href="https://github.com/hyphen-ani/freecast/actions/workflows/ci.yaml"><img src="https://github.com/hyphen-ani/freecast/actions/workflows/ci.yaml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/status-early%20development-orange.svg" alt="Status: early development">
-  <img src="https://img.shields.io/badge/release-v0.1%20in%20progress-yellow.svg" alt="Release: v0.1 in progress">
   <img src="https://img.shields.io/badge/API-v1alpha1-purple.svg" alt="API: v1alpha1">
   <a href="https://goreportcard.com/report/github.com/hyphen-ani/freecast"><img src="https://goreportcard.com/badge/github.com/hyphen-ani/freecast" alt="Go Report Card"></a>
 </p>
@@ -22,6 +23,8 @@
   <img src="https://img.shields.io/badge/built%20with-kubebuilder-326CE5" alt="Built with kubebuilder">
   <img src="https://img.shields.io/badge/metrics-Prometheus-E6522C?logo=prometheus&logoColor=white" alt="Prometheus">
   <img src="https://img.shields.io/badge/dashboards-Grafana-F46800?logo=grafana&logoColor=white" alt="Grafana">
+  <img src="https://img.shields.io/badge/install-Helm%20(OCI)-0F1689?logo=helm&logoColor=white" alt="Install with Helm">
+  <img src="https://img.shields.io/badge/images-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white" alt="Images for amd64 and arm64">
   <img src="https://img.shields.io/badge/dev%20cluster-kind-2E8B57" alt="kind">
 </p>
 
@@ -42,17 +45,18 @@ FreeCast is an open-source Kubernetes operator, written in Go, that watches how 
 
 It runs entirely inside your cluster. Your metrics never leave it.
 
-> **Project status:** FreeCast is in early development. The first release, v0.1, is read-only: it recommends, it never changes anything. The recommendation engine already works end to end (see the [demo](#try-the-demo)). Features marked *planned* below are not built yet. Expect breaking changes to the `v1alpha1` API until v1.0.
+> **Project status:** [v0.1.0](https://github.com/hyphen-ani/freecast/releases/tag/v0.1.0) is out. It is read-only: it recommends, it never changes a workload, so it is safe to run on any cluster. Features marked *planned* below are not built yet. The API is `v1alpha1`, so expect breaking changes until v1.0.
 
 ## Contents
 
 - [Why this exists](#why-this-exists)
 - [Philosophy](#philosophy)
 - [What it looks like](#what-it-looks-like)
+- [Install](#install)
 - [Try the demo](#try-the-demo)
 - [Dashboards and metrics](#dashboards-and-metrics)
 - [The fcast command line](#the-fcast-command-line)
-- [Use it on your own cluster](#use-it-on-your-own-cluster)
+- [Your first policy](#your-first-policy)
 - [How it works](#how-it-works)
 - [Features](#features)
 - [CastPolicy reference](#castpolicy-reference)
@@ -119,6 +123,107 @@ Two things to notice:
 
 - `web` asked for 500m CPU and 512Mi but used a fraction of it. FreeCast suggests about 91% less CPU and 82% less memory, headroom included.
 - `jvm-api` was only using 47Mi of memory at that moment. A tool that only looks at usage would suggest around 56Mi, and the pod would be OOM-killed as soon as its heap filled up. FreeCast read `-Xmx512m` and refused to go below 768Mi, and it says exactly why.
+
+## Install
+
+You need a cluster with a Prometheus-compatible API that scrapes cAdvisor metrics (`container_cpu_usage_seconds_total` and `container_memory_working_set_bytes`). [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) does this out of the box. VictoriaMetrics, Thanos and Mimir work too.
+
+### With Helm
+
+The chart is published as an OCI artifact on GitHub Container Registry. Images are built for amd64 and arm64.
+
+```bash
+helm install freecast oci://ghcr.io/hyphen-ani/charts/freecast --version 0.1.0 \
+  -n freecast-system --create-namespace \
+  --set prometheus.address=http://prometheus-operated.monitoring.svc:9090
+```
+
+If you run kube-prometheus-stack, turn on the ServiceMonitor and the dashboard too. The `release` label must match your kube-prometheus-stack release name:
+
+```bash
+helm install freecast oci://ghcr.io/hyphen-ani/charts/freecast --version 0.1.0 \
+  -n freecast-system --create-namespace \
+  --set prometheus.address=http://prometheus-operated.monitoring.svc:9090 \
+  --set serviceMonitor.enabled=true \
+  --set serviceMonitor.labels.release=monitoring \
+  --set grafanaDashboard.enabled=true \
+  --set grafanaDashboard.namespace=monitoring
+```
+
+Check that it's running:
+
+```bash
+kubectl -n freecast-system get pods
+kubectl -n freecast-system logs deploy/freecast --tail=20
+```
+
+### Chart values
+
+| Value | Default | Meaning |
+| --- | --- | --- |
+| `prometheus.address` | required | Prometheus-compatible API |
+| `prometheus.bearerTokenSecret.name` / `.key` | none / `token` | Secret holding a bearer token for that API |
+| `prometheus.insecureSkipVerify` | `false` | Skip TLS verification. Development only. |
+| `controller.recommendInterval` | `5m` | How often each policy is recomputed |
+| `controller.metricsStep` | `5m` | Resolution of history queries |
+| `controller.readyConfidence` | `50` | Confidence a policy needs before it is `Ready` |
+| `controller.logLevel` | `info` | `debug`, `info` or `error` |
+| `replicaCount` | `1` | More than 1 runs standbys through leader election |
+| `metrics.port` | `8080` | Port for the `freecast_` metrics |
+| `serviceMonitor.enabled` | `false` | Create a ServiceMonitor (needs the Prometheus Operator) |
+| `serviceMonitor.labels` | `{}` | Extra labels, for example `release: monitoring` |
+| `grafanaDashboard.enabled` | `false` | Ship the dashboard as a ConfigMap for the Grafana sidecar |
+| `grafanaDashboard.namespace` | release namespace | Put it where your Grafana sidecar looks |
+| `image.repository` / `image.tag` | `ghcr.io/hyphen-ani/freecast-controller` / chart's `appVersion` | Controller image |
+| `resources` | 50m / 128Mi requests, 512Mi limit | Controller resources |
+
+The controller runs as non-root with a read-only root filesystem and no Linux capabilities. Its RBAC is read-only for workloads: it can read Deployments, StatefulSets and DaemonSets, and write only its own policies' status and events. The chart also adds FreeCast permissions to Kubernetes' built-in `admin`, `edit` and `view` roles, so namespace editors can create policies and viewers can read them.
+
+### Without Helm
+
+Every release includes a single manifest. Download it, set `--prometheus-address` in the manager's args, then apply it:
+
+```bash
+curl -sSLO https://github.com/hyphen-ani/freecast/releases/download/v0.1.0/install.yaml
+# edit --prometheus-address in install.yaml
+kubectl apply -f install.yaml
+```
+
+### The fcast CLI
+
+Download it from the [release page](https://github.com/hyphen-ani/freecast/releases/latest). Builds exist for macOS and Linux, on amd64 and arm64.
+
+```bash
+# macOS, Apple Silicon
+curl -sSL https://github.com/hyphen-ani/freecast/releases/download/v0.1.0/fcast_v0.1.0_darwin_arm64.tar.gz | tar -xz fcast
+sudo mv fcast /usr/local/bin/
+
+# Linux, amd64
+curl -sSL https://github.com/hyphen-ani/freecast/releases/download/v0.1.0/fcast_v0.1.0_linux_amd64.tar.gz | tar -xz fcast
+sudo mv fcast /usr/local/bin/
+
+fcast --version
+```
+
+Swap in `darwin_amd64` or `linux_arm64` for the other platforms.
+
+### Upgrading
+
+Helm installs CRDs once and never touches them again on upgrade. Apply the new CRDs first, then upgrade the chart:
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/hyphen-ani/freecast/<new-version>/charts/freecast/crds/autoscaling.freecast.io_castpolicies.yaml
+kubectl apply -f https://raw.githubusercontent.com/hyphen-ani/freecast/<new-version>/charts/freecast/crds/autoscaling.freecast.io_castevents.yaml
+helm upgrade freecast oci://ghcr.io/hyphen-ani/charts/freecast --version <new-version> -n freecast-system --reuse-values
+```
+
+### Uninstalling
+
+```bash
+helm uninstall freecast -n freecast-system
+# the CRDs stay behind on purpose; removing them deletes every policy and event
+kubectl delete crd castpolicies.autoscaling.freecast.io castevents.autoscaling.freecast.io
+```
 
 ## Try the demo
 
@@ -497,7 +602,9 @@ kubectl -n monitoring create configmap freecast-dashboards \
 kubectl -n monitoring label configmap freecast-dashboards grafana_dashboard=1 --overwrite
 ```
 
-**Make sure Prometheus scrapes the controller.** Run it with `--metrics-bind-address=:8080` and add a scrape job for that address. When the controller runs inside the cluster, which will be the default from the v0.1 Helm chart, a ServiceMonitor does the same job.
+**Or let the Helm chart do it:** `--set grafanaDashboard.enabled=true` ships the same ConfigMap with the chart (see [Install](#install)).
+
+**Make sure Prometheus scrapes the controller.** With the Helm chart, set `serviceMonitor.enabled=true`. When you run the controller from source, start it with `--metrics-bind-address=:8080 --metrics-secure=false` and add a scrape job for that address.
 
 ## The fcast command line
 
@@ -574,22 +681,9 @@ fcast report -A -o json                  # for scripts and CI
 
 The totals in `simulate`, `report` and the Grafana dashboard use the same rule: only containers that have a request are counted, multiplied by the number of replicas. So the three always agree.
 
-## Use it on your own cluster
+## Your first policy
 
-There is no packaged release yet. Until v0.1.0 ships with a Helm chart, run the controller from source against any cluster your kubeconfig points at.
-
-You need a Prometheus-compatible API that scrapes cAdvisor metrics (`container_cpu_usage_seconds_total` and `container_memory_working_set_bytes`). [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack) does this out of the box. VictoriaMetrics, Thanos and Mimir work too.
-
-```bash
-make install    # installs the CRDs into the current kube context
-
-# point it at your Prometheus (port-forward, ingress or in-cluster address)
-go run ./cmd/main.go \
-  --prometheus-address=http://localhost:9090 \
-  --metrics-bind-address=:8080 --metrics-secure=false   # optional: expose freecast_ metrics for Grafana
-```
-
-Then point a policy at a workload:
+Once FreeCast is [installed](#install), point a policy at a workload:
 
 ```yaml
 apiVersion: autoscaling.freecast.io/v1alpha1
@@ -628,6 +722,25 @@ kubectl get freecast -A
 fcast status -A
 ```
 
+A day or two later, see what your cluster could give back:
+
+```bash
+fcast report -A > waste-report.md
+```
+
+### Running from source
+
+To hack on FreeCast, run the controller on your machine against any cluster your kubeconfig points at:
+
+```bash
+make install    # installs the CRDs into the current kube context
+
+# point it at your Prometheus (port-forward, ingress or in-cluster address)
+go run ./cmd/main.go \
+  --prometheus-address=http://localhost:9090 \
+  --metrics-bind-address=:8080 --metrics-secure=false   # optional: expose freecast_ metrics for Grafana
+```
+
 ## How it works
 
 ```mermaid
@@ -664,7 +777,8 @@ From v0.2 on, an Actuator applies recommendations and an SLO Guard checks the re
 | One-command local demo (`make dev-up`) | done, v0.1 |
 | Prometheus metrics (`freecast_*`) and a Grafana dashboard | done, v0.1 |
 | `fcast` CLI: `status`, `simulate`, `report` | done, v0.1 |
-| Helm chart and CI | v0.1, in progress |
+| Helm chart (OCI), multi-arch images, CLI binaries | done, v0.1 |
+| CI: lint, tests, generated-file check, install on kind | done, v0.1 |
 | Automatic resizing (in-place or rolling restart) | planned, v0.2 |
 | SLO Guard with automatic rollback | planned, v0.2 |
 | Safety budgets and blackout windows | planned, v0.2 |
@@ -874,11 +988,13 @@ If you already run VPA in `Auto` mode on a workload, don't point FreeCast at the
 
 | Release | Theme | What it adds |
 | --- | --- | --- |
-| **v0.1** | See it | Read-only recommendations, audit trail, dashboard, CLI, Helm chart |
+| **v0.1** (released) | See it | Read-only recommendations, audit trail, dashboard, CLI, Helm chart |
 | **v0.2** | Safe auto | Automatic resizing, SLO Guard, rollback, safety budgets, chaos tests in CI |
 | **v0.3** | Traffic | Traffic-based scaling through HPA or KEDA, predictive pre-scaling, scale to zero |
 | **v0.4** | Nodes and cost | Node consolidation, spot placement, cost per workload in money |
 | **v1.0** | Production | GitOps pull requests, `fcast explain`, MCP server, security review, stable API |
+
+What changed in each release is in the [changelog](CHANGELOG.md).
 
 ## Development
 
@@ -891,12 +1007,33 @@ make manifests   # regenerate CRDs and RBAC from the Go markers
 make generate    # regenerate DeepCopy code
 make install     # install CRDs into the current kube context
 make run         # run the controller locally
+make lint        # golangci-lint
 
 make dev-up      # local kind cluster with Prometheus, Grafana, the dashboard and demo apps
-make dev-run     # run the controller against it with fast dev settings and metrics on :8080
+make dev-run     # run the controller on your machine with fast dev settings and metrics on :8080
+make dev-deploy  # build the image and install the Helm chart into the dev cluster instead
 make dev-down    # delete the dev cluster
 
+make helm-sync   # copy the generated CRDs and dashboards into the chart
+make helm-lint   # lint and render the chart
+make helm-package VERSION=v0.1.0   # package the chart into dist/
+
 make rebrand     # apply brand.env everywhere (see below)
+```
+
+Use either `make dev-run` or `make dev-deploy`, not both at once, so only one controller is active.
+
+If `make lint` fails on your machine with "export data version ... is greater than maximum supported version", your local Go is newer than golangci-lint supports. Run it with the project's Go version instead: `GOTOOLCHAIN=go$(awk '/^go /{print $2}' go.mod) make lint`. CI always uses the version in `go.mod`.
+
+### Continuous integration and releases
+
+Every pull request runs five jobs: lint, tests with coverage, a check that generated files (CRDs, DeepCopy code, the chart's copies) are committed, Helm lint, and a smoke test that installs the chart on a kind cluster and waits for the controller to reconcile a policy.
+
+Pushing a `v*` tag runs the release workflow. It publishes the controller image for amd64 and arm64, pushes the chart to `oci://ghcr.io/hyphen-ani/charts`, and creates a GitHub Release with the `fcast` binaries, the packaged chart and `install.yaml`.
+
+```bash
+git tag -a v0.2.0 -m "FreeCast v0.2.0"
+git push origin v0.2.0
 ```
 
 The controller tests use envtest, which needs a local `etcd` and `kube-apiserver`. `make test` downloads them for you. To run `go test` directly, run `make setup-envtest` once first.
@@ -927,8 +1064,11 @@ internal/metrics/     metrics Source interface, Prometheus backend, test fake
 internal/recommend/   histograms, confidence, runtime memory floors, recommendations
 internal/telemetry/   the freecast_ Prometheus metrics
 config/               kustomize manifests: CRDs, RBAC, samples
+charts/freecast/      the Helm chart
 dashboards/           Grafana dashboards
 hack/dev/             local demo environment (kind, Prometheus, Grafana, demo apps)
+.github/workflows/    CI and release pipelines
+CHANGELOG.md          what changed in each release
 hack/rebrand/         the rename tool
 brand.env             the single source of truth for naming
 ```
