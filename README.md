@@ -1075,7 +1075,7 @@ brand.env             the single source of truth for naming
 
 ## Contributing
 
-FreeCast is young, which makes it a good time to get involved. Bug reports, design feedback and pull requests are all welcome.
+FreeCast is young and new, which makes it a good time to get involved. Bug reports, design feedback and pull requests are all welcome.
 
 1. Open an issue before starting anything large, so we can agree on the approach.
 2. Keep pull requests focused on one change.
